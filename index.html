@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Jot pad</title>
-<meta name="claude:search" content="A quick-capture notepad and to-do list in one. Type or dictate whatever is on your mind and it is saved, filed under To do, Ideas or a section you made. Paste a block of text and Split up turns it into separate notes. Notes drag up, down and between sections. Installed as a desktop app it shrinks to a tiny floating pill that shows recent notes on hover. White sheet with a ballpoint-blue writing area.">
+<meta name="claude:search" content="A quick-capture notepad and to-do list in one. Type or dictate whatever is on your mind and it is saved, filed under To do, Ideas or a section you made. Paste a block of text and Split up turns it into separate notes. Notes drag up, down and between sections. Installed as a desktop app it shrinks to a tiny floating pill that shows recent notes on hover. The installed app can sync to-dos both ways with Google Tasks, where each list is a section. White sheet with a ballpoint-blue writing area.">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["overlay","shortcuts","menu-bar","full-access"]}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
 <style>
@@ -73,6 +73,7 @@ header :focus-visible,#capture :focus-visible{outline-color:#fff}
 <header>
   <h1>Jot pad</h1><span id="state" role="status"></span>
   <button class="ic" id="findBtn" aria-label="Search notes" title="Search" aria-pressed="false"><svg width="19" height="19" viewBox="0 0 20 20"><circle cx="8.8" cy="8.8" r="5.6"/><path d="M13 13l4 4"/></svg></button>
+  <button class="ic" id="gtBtn" aria-label="Google Tasks sync" title="Google Tasks sync" aria-pressed="false" hidden><svg width="19" height="19" viewBox="0 0 20 20"><path d="M16.500 8.500A6.800 6.800 0 004.300 6.200M4 3v3.500h3.500M3.500 11.500a6.800 6.800 0 0012.200 2.300M16 17v-3.500h-3.500"/></svg></button>
   <button class="ic" id="keep" aria-label="Keep open when I click away" title="Keep open when I click away" aria-pressed="false" hidden><svg width="19" height="19" viewBox="0 0 20 20"><path d="M7 3h6l-.8 5.2 2.8 3H5l2.800-3zM10 11.200V17"/></svg></button>
   <button class="ic" id="min" aria-label="Minimize to pill" title="Minimize (Esc)"><svg width="19" height="19" viewBox="0 0 20 20"><path d="M4.500 14h11"/></svg></button>
 </header>
@@ -93,6 +94,11 @@ header :focus-visible,#capture :focus-visible{outline-color:#fff}
 #setup p{margin:0 auto 0 0}
 .btn{min-height:40px;padding:0 14px;border-radius:9px;background:var(--ink);color:var(--bg);font-weight:500;font-size:14px;flex:none}
 .x{color:var(--dim)}
+#gt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 18px;background:var(--soft);font-size:14px;flex:none}
+#gt p{margin:0;flex:1 1 180px}
+#gtLists{flex:1 1 100%;max-height:190px;overflow-y:auto}#gtLists label{display:flex;align-items:center;gap:10px;min-height:40px;font-size:15px;overflow-wrap:anywhere}#gtLists input{width:20px;height:20px;flex:none;accent-color:var(--blue)}#gtLists small{display:block;font-size:13px;color:var(--dim)}
+#gt select{height:40px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 8px;font-size:16px;max-width:100%}
+#gtBtn{position:relative}#gtBtn.bad::after{content:"";position:absolute;right:7px;top:7px;width:9px;height:9px;border-radius:50%;background:#ffd34d;border:1.500px solid var(--blue)}
 #find{padding:10px 18px 0}
 #q{width:100%;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);padding:0 14px}
 #tabs{display:flex;gap:4px;overflow-x:auto;padding:10px 14px 8px;border-bottom:1px solid var(--line);flex:none;scrollbar-width:thin}
@@ -142,6 +148,7 @@ body.drag,body.drag *{cursor:grabbing!important}
 #toast button{font-weight:600;min-height:36px;padding:0 10px;text-decoration:underline;text-underline-offset:3px}
 </style>
 <div id="setup" hidden><p></p><button class="btn"></button><button class="ic x" aria-label="Dismiss"><svg width="16" height="16" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
+<div id="gt" hidden></div><input id="gtFile" type="file" accept=".json,application/json" aria-label="Google credentials file" hidden>
 <div id="find" hidden><input id="q" type="search" placeholder="Search notes" aria-label="Search notes"></div>
 <nav id="tabs" aria-label="Sections"></nav>
 <div id="list"></div>
@@ -185,12 +192,13 @@ const DOTS = '<svg width="14" height="18" viewBox="0 0 14 18"><circle cx="4" cy=
 
 /* ---------- storage: every note and section is its own private record; a local copy covers offline ---------- */
 let store = new Map(Object.entries(LS.get('cache', {}))), pend = LS.get('pend', {}), col = null, cloud = 'wait', flushing = false, localOk = true;
-const notes = () => [...store].filter(([, d]) => d.t === 'n').map(([id, d]) => ({ id, ...d }));
-const sections = () => [...store].filter(([, d]) => d.t === 's').map(([id, d]) => ({ id, ...d })).sort((a, b) => a.at - b.at);
+const allNotes = () => [...store].filter(([, d]) => d.t === 'n').map(([id, d]) => ({ id, ...d }));
+const allSections = () => [...store].filter(([, d]) => d.t === 's').map(([id, d]) => ({ id, ...d })).sort((a, b) => a.at - b.at);
+const notes = () => { const h = hiddenSecs(); return allNotes().filter(n => !h.has(n.sec)) }, sections = () => { const h = hiddenSecs(); return allSections().filter(s => !h.has(s.id)) };
 // a note lives in one of the person's own sections, or else in To do or Ideas by its kind
 const home = n => store.get(n.sec)?.t === 's' ? n.sec : n.kind === 'todo' ? 'todo' : 'ideas';
 const nameOf = g => g === 'todo' ? 'To do' : g === 'ideas' ? 'Ideas' : store.get(g)?.name ?? '';
-const into = g => g === 'todo' ? { sec: '', kind: 'todo' } : g === 'ideas' ? { sec: '', kind: 'idea' } : { sec: g };
+const into = g => g === 'todo' ? { sec: '', kind: 'todo' } : g === 'ideas' ? { sec: '', kind: 'idea' } : { sec: g, ...(listed(g) ? { kind: 'todo' } : {}) };
 const key = n => n.ord ?? -n.at, byPlace = (a, b) => key(a) - key(b);
 const strip = ({ id, ...d }) => d;
 function keepLocal() { localOk = LS.set('cache', Object.fromEntries(store)); LS.set('pend', pend) }
@@ -198,8 +206,9 @@ function put(id, doc) { doc ? store.set(id, doc) : store.delete(id); pend[id] = 
 let undo = null, toastT;
 function change(edits, msg) {
   const before = edits.map(([id]) => [id, store.get(id) ?? null]);
+  markDone(new Set(edits.filter(([id, d]) => !d && store.get(id)?.done).map(([id]) => id)));
   edits.forEach(([id, d]) => put(id, d));
-  keepLocal(); render(true); flush();
+  keepLocal(); render(true); flush(); queueG(1200);
   if (msg) toast(msg, () => change(before));
 }
 function toast(msg, fn, ms = 7000) {
@@ -283,7 +292,7 @@ Rules:
       if (parts.length < 2 || !splitOk(cur.text, parts)) parts = [{ ...parts[0], text: cur.text }]; else { split = true; splits += parts.length }
       parts.forEach((p, i) => {
         const hit = !cur.fix && known.find(s => s.name.toLowerCase() === String(p.section ?? '').trim().toLowerCase()), sec = hit ? hit.id : cur.sec;
-        const kind = cur.fix && !cur.sec ? cur.kind : p.kind === 'todo' || p.kind === 'idea' ? p.kind : cur.kind;
+        const kind = cur.fix && (!cur.sec || listed(cur.sec)) ? cur.kind : p.kind === 'todo' || p.kind === 'idea' ? p.kind : cur.kind;
         if (home({ sec, kind }) !== home(cur)) moved = nameOf(home({ sec, kind }));
         edits.push([i ? newId('n') : was.id, { ...cur, text: p.text.trim(), sec, at: cur.at - i, sorted: 1, kind, ...(cur.ord != null ? { ord: cur.ord + i / 1000 } : {}),
           due: /^\d{4}-\d\d-\d\d$/.test(p.due) ? p.due : split ? findDue(p.text) : cur.due }]);
@@ -352,14 +361,14 @@ const grow = t => { if (t) { t.style.height = 'auto'; t.style.height = Math.min(
 function edit(id, patch, msg) { const d = store.get(id); if (d) change([[id, { ...d, ...patch }]], msg) }
 function commitText() { // save the open editor's words without redrawing it
   clearTimeout(edT); const t = $('#edText'), d = store.get(openId);
-  if (t && d && t.value.trim() && t.value.trim() !== d.text) { put(openId, { ...d, text: t.value.trim() }); keepLocal(); flush() }
+  if (t && d && t.value.trim() && t.value.trim() !== d.text) { put(openId, { ...d, text: t.value.trim() }); keepLocal(); flush(); queueG(1200) }
 }
 let edT;
 $('#list').addEventListener('input', e => { if (e.target.id === 'edText') { grow(e.target); clearTimeout(edT); edT = setTimeout(commitText, 600) } });
 $('#list').addEventListener('focusout', () => { commitText(); setTimeout(() => stale && render()) });
 $('#list').addEventListener('change', e => {
   if (e.target.id === 'edSec') { const s = e.target.value; edit(openId, { ...into(s), lock: 1 }, `Moved to ${nameOf(s)}`) }
-  if (e.target.id === 'edDue') { const d = store.get(openId); if (d) { put(openId, { ...d, due: e.target.value, lock: 1 }); keepLocal(); flush(); stale = true } }
+  if (e.target.id === 'edDue') { const d = store.get(openId); if (d) { put(openId, { ...d, due: e.target.value, lock: 1 }); keepLocal(); flush(); queueG(1200); stale = true } }
 });
 $('#list').addEventListener('keydown', e => { if (e.target.id === 'edText' && (e.key === 'Escape' || e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); e.stopPropagation(); commitText(); openId = null; render(true) } });
 $('#list').addEventListener('click', e => {
@@ -448,6 +457,7 @@ function secInput(id) {
     if (!ok || !name) return render(true);
     const same = sections().find(s => s.name.toLowerCase() === name.toLowerCase() && s.id !== id) ?? [{ id: 'todo', name: 'to do' }, { id: 'ideas', name: 'ideas' }].find(s => s.name === name.toLowerCase());
     if (same) { view = same.id; return render(true) }
+    if (allSections().some(s => s.id !== id && s.name.toLowerCase() === name.toLowerCase())) { render(true); return toast(name + ' is a hidden Google list. Tick it in Choose lists to show it.') }
     const sid = id ?? newId('s'); view = sid; LS.set('view', view); change([[sid, { t: 's', at: Date.now(), ...store.get(sid), name }]]); if (!id) draft.focus();
   };
   i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); end(true) } if (e.key === 'Escape') { e.stopPropagation(); end(false) } };
@@ -502,7 +512,7 @@ Rules:
   const at = Date.now(), n = items.length, edits = items.map((x, i) => {
     const t = x.text.trim().slice(0, 20000), due = /^\d{4}-\d\d-\d\d$/.test(x.due) ? x.due : findDue(t);
     const sec = own || (x.section ? known.find(s => s.name.toLowerCase() === String(x.section).trim().toLowerCase())?.id ?? '' : plain ? findSection(t) : '');
-    return [newId('n'), { t: 'n', text: t, kind: x.kind === 'todo' || x.kind === 'idea' ? x.kind : findKind(t, due), due, sec, fix: own ? 1 : 0, lock: 0, sorted: 1, done: 0, at: at - i, ord: i - n - at }];
+    return [newId('n'), { t: 'n', text: t, kind: listed(own) ? 'todo' : x.kind === 'todo' || x.kind === 'idea' ? x.kind : findKind(t, due), due, sec, fix: own ? 1 : 0, lock: 0, sorted: 1, done: 0, at: at - i, ord: i - n - at }];
   });
   draft.value = ''; onDraft();
   if (!own) { view = 'all'; LS.set('view', view) }
@@ -596,6 +606,7 @@ async function fit(w, h) {
 async function go(m) {
   if (m === mode && last) return;
   const show = () => { mode = m; root.dataset.mode = m; try { sessionStorage.setItem('jot.mode', m) } catch { } };
+  if (m !== 'pill' && Date.now() - gtry > 5000) queueG(300);
   if (!float) return show();
   await noteMove();
   const rows = Math.max($('#recent').children.length, 1), [w, h] = m === 'pill' ? [72, 25] : m === 'peek' ? [320, 38 + 42 + 10 + rows * 36 + 2] : [size.w, size.h];
@@ -672,9 +683,9 @@ async function offTaskbar(again) {
   if (st === 'granted') return runOffbar();
   if (st === 'unavailable' && !again) return setTimeout(() => offTaskbar(true), 4000);
   if (st !== 'prompt') return;
-  bar('Hide the taskbar icon? Windows needs full access for this.', 'Allow', async () => {
+  bar('Hide the taskbar icon? Windows needs full access for this.', 'Allow all', async () => {
     hold = Infinity; const r = await desk.permissions.request(['full-access']).catch(() => ({})); hold = 0;
-    if (r['full-access'] === 'granted') { $('#setup').hidden = true; runOffbar() } else toast('Not allowed, so the taskbar icon stays.');
+    if (r['full-access'] === 'granted') { $('#setup').hidden = true; runOffbar(); if (glist()) openG() } else toast('Not allowed, so the taskbar icon stays.');
   }, 'keeptaskbar');
 }
 addEventListener('focus', () => poke()); addEventListener('blur', () => poke());
@@ -708,16 +719,397 @@ async function startDesktop(d) {
     else if (st === 'installed' && d.install.open) bar('The floating pill lives in the installed app.', 'Open app', () => d.install.open().catch(console.warn), 'noopen');
     return;
   }
-  desk = d; d.app.dock.setIcon(icon(256, true)).catch(console.warn);
-  const st = await d.permissions.state('overlay').catch(() => '');
-  if (st === 'granted') return startFloat();
-  bar('Let Jot pad float as a small pill on your screen.', 'Turn on', async () => {
-    try {
-      if (await d.permissions.state('overlay') === 'denied') await d.permissions.manage(); else await d.permissions.request(['overlay', 'shortcuts', 'menu-bar']);
+  desk = d; $('#gtBtn').hidden = false; if (glist()) { openG(); setTimeout(() => gt.step === 'idle' && openG(), 5000) }
+  d.app.dock.setIcon(icon(256, true)).catch(console.warn);
+  if (await d.permissions.state('overlay').catch(() => '') === 'granted') return startFloat();
+  bar('Jot pad needs your OK to float on screen, sync with Google Tasks and stay off the taskbar.', 'Allow all', async () => {
+    hold = Infinity;
+    try { // full access covers the rest in one question; ask for the others only if it was refused or did not
+      if (await d.permissions.state('overlay') === 'denied') await d.permissions.manage(); else await d.permissions.request(['full-access']);
+      if (await d.permissions.state('overlay') === 'prompt') await d.permissions.request(['overlay', 'shortcuts', 'menu-bar']);
+      hold = 0; if (glist()) openG();
       if (await d.permissions.state('overlay') === 'granted') await startFloat();
-    } catch (e) { console.warn(e); toast('The floating pill couldn’t be turned on. Try again in a moment.') }
+    } catch (e) { console.warn(e); toast('That couldn’t be turned on. Try again in a moment.') } finally { hold = 0 }
   });
 }
+
+/* ---------- Google Tasks: to-dos sync both ways with every list, in the installed app only ---------- */
+// The page cannot reach Google itself, so a small Node helper does. The sign-in stays in the helper and in ~/.jotpad/google.json: it never comes back to this page.
+const NODE = 'C:\\Program Files\\nodejs\\node.exe';
+const HELPER = String.raw`const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto'), cp = require('child_process');
+const API = 'https://tasks.googleapis.com/tasks/v1', AUTH = 'https://accounts.google.com/o/oauth2/v2/auth', TOKEN = 'https://oauth2.googleapis.com/token', REVOKE = 'https://oauth2.googleapis.com/revoke';
+const SCOPE = 'https://www.googleapis.com/auth/tasks', DIR = path.join(os.homedir(), '.jotpad'), FILE = path.join(DIR, 'google.json');
+const openUrl = u => cp.spawn('C:\\Windows\\System32\\rundll32.exe', ['url.dll,FileProtocolHandler', u], { stdio: 'ignore' }).on('error', () => {});
+const fail = (code, message) => Object.assign(new Error(message || code), { code });
+let saved = {}, access = null, login = null;
+try { saved = JSON.parse(fs.readFileSync(FILE, 'utf8')) } catch {}
+function store() { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(FILE + '.tmp', JSON.stringify(saved), { mode: 0o600 }); fs.renameSync(FILE + '.tmp', FILE) }
+async function call(url, opt) {
+  let r; try { r = await fetch(url, { ...opt, redirect: 'error', signal: AbortSignal.timeout(20000) }) } catch { throw fail('offline', 'Google could not be reached') }
+  const text = await r.text(); let body = null; try { body = JSON.parse(text) } catch {}
+  return { status: r.status, body };
+}
+async function token(form) {
+  const r = await call(TOKEN, { method: 'POST', body: new URLSearchParams({ client_id: saved.id, client_secret: saved.secret, ...form }) });
+  if (r.status === 200 && r.body && r.body.access_token) return r.body;
+  const e = r.body && r.body.error;
+  if (e === 'invalid_grant') throw fail('signin', 'Google sign-in has expired');
+  if (e === 'invalid_client' || e === 'unauthorized_client') throw fail('client', 'Google did not accept the credentials file');
+  throw fail(r.status >= 500 || r.status === 429 ? 'busy' : 'google', 'Google sign-in failed');
+}
+const keep = t => { access = { value: t.access_token, until: Date.now() + (t.expires_in - 90) * 1000 } };
+async function bearer() {
+  if (access && Date.now() < access.until) return access.value;
+  if (!saved.refresh) throw fail('signin', 'Not signed in to Google');
+  try { keep(await token({ grant_type: 'refresh_token', refresh_token: saved.refresh })) }
+  catch (e) { if (e.code === 'signin') { delete saved.refresh; store() } throw e }
+  return access.value;
+}
+const ops = {
+  status: () => ({ client: !!saved.id, signed: !!saved.refresh }),
+  client({ json }) {
+    let c; try { c = JSON.parse(json).installed } catch {}
+    if (!c || !/^[\w.-]+\.apps\.googleusercontent\.com$/.test(c.client_id) || typeof c.client_secret !== 'string') throw fail('badfile', 'Not a Desktop app credentials file');
+    saved = { id: c.client_id, secret: c.client_secret }; access = null; store(); return ops.status();
+  },
+  login() {
+    if (!saved.id) throw fail('client', 'No credentials file yet');
+    if (login) login.stop(fail('cancelled'));
+    const verifier = crypto.randomBytes(48).toString('base64url'), state = crypto.randomBytes(24).toString('base64url');
+    return new Promise((ok, no) => {
+      let used = false, timer;
+      const me = { stop(e) { if (login === me) login = null; clearTimeout(timer); srv.close(); srv.closeAllConnections(); no(e) } };
+      const srv = http.createServer(async (q, a) => {
+        const u = new URL(q.url, 'http://127.0.0.1'), p = u.searchParams;
+        const page = (code, t) => new Promise(done => { a.writeHead(code, { 'content-type': 'text/html; charset=utf-8', connection: 'close' }); a.end('<!doctype html><meta name=viewport content="width=device-width"><title>Jot pad</title><body style="font:20px system-ui;display:grid;place-content:center;height:90vh;text-align:center">' + t, done) });
+        if (q.method !== 'GET' || u.pathname !== '/' || p.get('state') !== state || used) return page(404, 'Nothing here.');
+        used = true;
+        try {
+          if (p.get('error') || !p.get('code')) throw fail('denied', 'Google access was not approved');
+          const t = await token({ grant_type: 'authorization_code', code: p.get('code'), code_verifier: verifier, redirect_uri: redirect });
+          if (!t.refresh_token || !String(t.scope).split(' ').includes(SCOPE)) throw fail('denied', 'Google Tasks access was not approved');
+          if (login !== me) throw fail('cancelled');
+          saved.refresh = t.refresh_token; keep(t); store();
+          await page(200, 'Connected. You can close this tab and go back to Jot pad.'); ok(ops.status()); me.stop();
+        } catch (e) { await page(200, 'That did not work. Go back to Jot pad and try again.'); me.stop(e) }
+      });
+      let redirect; login = me;
+      srv.on('error', () => me.stop(fail('google', 'Could not start the sign-in')));
+      srv.listen(0, '127.0.0.1', () => {
+        redirect = 'http://127.0.0.1:' + srv.address().port;
+        timer = setTimeout(() => me.stop(fail('timeout', 'Sign-in took too long')), 300000);
+        openUrl(AUTH + '?' + new URLSearchParams({ client_id: saved.id, redirect_uri: redirect, response_type: 'code', scope: SCOPE, state, access_type: 'offline', prompt: 'consent', code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' }));
+      });
+    });
+  },
+  cancel() { if (login) login.stop(fail('cancelled')); return {} },
+  async logout() {
+    const t = saved.refresh; delete saved.refresh; access = null; store();
+    if (t) await call(REVOKE, { method: 'POST', body: new URLSearchParams({ token: t }) }).catch(() => {});
+    return ops.status();
+  },
+  async api({ method, path: p, body }) {
+    if (!['GET', 'POST', 'PATCH', 'DELETE'].includes(method) || !/^\/(users\/@me\/lists|lists\/[\w%-]+\/tasks)(\/[\w%-]+(\/move)?)?(\?[\w=&%.~!*'()-]*)?$/.test(p)) throw fail('bad', 'Unexpected request');
+    for (let again = false; ; again = true) {
+      const r = await call(API + p, { method, headers: { authorization: 'Bearer ' + await bearer(), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+      if (r.status >= 200 && r.status < 300) return r.body;
+      if (r.status === 401 && !again) { access = null; continue }
+      if (r.status === 404 || r.status === 410) throw fail('missing', 'Not found');
+      const why = JSON.stringify(r.body || '');
+      if (r.status === 401) throw fail('signin', 'Google sign-in has expired');
+      if (r.status === 403 && /accessNotConfigured|SERVICE_DISABLED/.test(why)) throw fail('apioff', 'Google Tasks API is off');
+      if (r.status === 429 || r.status >= 500 || /rateLimit|quota/i.test(why)) throw fail('busy', 'Google is busy');
+      throw fail('google', 'Google refused a change (' + r.status + ')');
+    }
+  },
+};
+const send = o => process.stdout.write(JSON.stringify(o).replace(/[\u0080-\uffff]/g, c => '\\u' + c.charCodeAt().toString(16).padStart(4, '0')) + '\n');
+let buf = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', async d => {
+  buf += d; const lines = buf.split('\n'); buf = lines.pop();
+  for (const l of lines) if (l.trim()) (async () => {
+    let q = {}; try { q = JSON.parse(l); if (!Object.hasOwn(ops, q.op)) throw fail('bad'); send({ id: q.id, ok: await ops[q.op](q) ?? null }) }
+    catch (e) { send({ id: q.id, err: e.code || 'google', message: e.message }) }
+  })();
+});
+process.stdin.on('end', () => process.exit(0));`;
+let helper = null, calls = new Map(), callId = 0;
+const ascii = o => JSON.stringify(o).replace(/[\u0080-\uffff]/g, c => '\\u' + c.charCodeAt().toString(16).padStart(4, '0'));
+const oops = (code, message) => Object.assign(new Error(message ?? code), { code });
+function ask(op, data = {}, ms = 60000) {
+  if (!helper) {
+    const p = helper = desk.childProcess.spawn(NODE, ['-e', HELPER]); let buf = '';
+    const end = why => { if (helper !== p) return; helper = null; const c = calls; calls = new Map(); c.forEach(x => x.no(oops(why))) };
+    p.stdout.on('data', d => { buf += d; const l = buf.split('\n'); buf = l.pop(); for (const s of l) try { const m = JSON.parse(s), c = calls.get(m.id); calls.delete(m.id); m.err ? c?.no(oops(m.err, m.message)) : c?.ok(m.ok) } catch (e) { console.warn('google', e) } });
+    p.stderr.on('data', t => console.warn('google', t));
+    p.on('error', e => { console.warn('google', e); end(/ENOENT/.test(e.message) ? 'nonode' : 'helper') }); p.on('exit', () => end('helper'));
+  }
+  const id = ++callId, p = helper;
+  return new Promise((ok, no) => {
+    const t = setTimeout(() => { calls.delete(id); no(oops('offline')) }, ms), fin = f => v => { clearTimeout(t); f(v) };
+    calls.set(id, { ok: fin(ok), no: fin(no) });
+    p.stdin.write(ascii({ id, op, ...data }) + '\n').catch(() => { const c = calls.get(id); calls.delete(id); c?.no(oops('helper')) });
+  });
+}
+const api = (method, path, body) => ask('api', { method, path, body });
+
+/* SYNC-CORE: links maps a Google task id to { n: note id, list: Google list id, l: note as last synced, r: task as last synced } */
+const FIELDS = ['text', 'due', 'done'];
+const cleanText = s => String(s ?? '').replace(/\r\n?/g, '\n').trim();
+const fromNote = d => ({ text: cleanText(d.text), due: d.due || '', done: !!d.done });
+const fromTask = r => ({ text: cleanText((r.title ?? '') + (r.notes ? '\n' + r.notes : '')), due: (r.due ?? '').slice(0, 10), done: r.status === 'completed' });
+function toTask(v, only = FIELDS) {
+  const o = {}, i = v.text.indexOf('\n'), title = i < 0 ? v.text : v.text.slice(0, i), rest = i < 0 ? '' : v.text.slice(i + 1);
+  if (only.includes('text')) { o.title = title.slice(0, 1000); o.notes = rest.slice(0, 8000) }
+  if (only.includes('due')) o.due = v.due ? v.due + 'T00:00:00.000Z' : null;
+  if (only.includes('done')) { o.status = v.done ? 'completed' : 'needsAction'; if (!v.done) o.completed = null }
+  return o;
+}
+// too long for Google to hold whole: such a note is sent shortened, and its text is never taken back from Google
+const tooLong = t => { const i = t.indexOf('\n'); return i < 0 ? t.length > 1000 : i > 1000 || t.length - i - 1 > 8000 };
+// Each Google list has a section here (gl: list id, gn: name as last synced), except the main list, which is To do.
+// known: lists that had a section before, so one the person deleted here does not come back.
+// off: ids of Google lists, and of sections with no list, that the person switched off.
+async function syncLists({ api, main, secs, known, off = new Set(), write, alive }) {
+  const lists = [], put = (s, o) => { const { id, ...d } = s; write(id, { ...d, ...o }) };
+  for (let page = ''; ;) {
+    const r = await api('GET', '/users/@me/lists?maxResults=100' + (page && '&pageToken=' + encodeURIComponent(page))); if (!alive()) throw oops('stopped');
+    lists.push(...r.items ?? []); if (!(page = r.nextPageToken)) break;
+  }
+  if (!lists.some(l => l.id === main)) throw Object.assign(oops('missing'), { main: true });
+  for (const { gl, gn, ...s } of secs()) if (gl && (gl === main || !lists.some(l => l.id === gl))) { if (gl !== main && off.delete(gl)) off.add(s.id); write(s.id, (({ id, ...d }) => d)(s)) } // its list is gone from Google: the section and its notes stay
+  const active = [main];
+  for (const [i, l] of lists.entries()) {
+    if (l.id === main) continue;
+    const title = l.title || 'Untitled', s = secs().find(s => s.gl === l.id);
+    if (off.has(l.id)) continue;
+    if (s) {
+      if (title !== s.gn) put(s, { name: title, gn: title });
+      else if (s.name !== s.gn) { await api('PATCH', '/users/@me/lists/' + encodeURIComponent(l.id), { title: s.name }); if (!alive()) throw oops('stopped'); const now = secs().find(x => x.id === s.id); if (now) put(now, { gn: s.name }) }
+    } else {
+      const twin = secs().find(s => !s.gl && s.name.toLowerCase() === title.toLowerCase());
+      if (twin) { put(twin, { name: title, gl: l.id, gn: title }); if (off.delete(twin.id)) { off.add(l.id); continue } }
+      else if (known.has(l.id)) continue;
+      else write(null, { t: 's', at: Date.now() + i, name: title, gl: l.id, gn: title });
+    }
+    known.add(l.id); active.push(l.id);
+  }
+  return { all: lists.map(l => l.id), active, lists };
+}
+async function syncOnce({ api, list, lists = [list], allLists = lists, listOf = () => list, secOf = () => '', off = new Set(), offOf = () => undefined, links, get, all, busy, ready, write, save, alive, massOk, removed = [], since = Infinity, sure = () => true }) {
+  const base = l => `/lists/${encodeURIComponent(l)}/tasks`, at = (l, g) => `${base(l)}/${encodeURIComponent(g)}`, open = new Map();
+  const check = () => { if (!alive()) throw oops('stopped') };
+  const call = async (...a) => { const r = await api(...a); check(); return r };
+  for (const b of Object.values(links)) b.list ??= list;
+  await Promise.all(lists.map(async l => {
+    for (let page = ''; ;) {
+      const r = await call('GET', `${base(l)}?maxResults=100&showCompleted=false${page && '&pageToken=' + encodeURIComponent(page)}`);
+      for (const t of r.items ?? []) if (!t.deleted && t.status !== 'completed') open.set(t.id, { ...t, in: l });
+      if (!(page = r.nextPageToken)) break;
+    }
+  }));
+  const isTodo = d => d?.t === 'n' && d.kind === 'todo', same = (a, b) => FIELDS.every(f => a[f] === b[f]);
+  const vanish = Object.entries(links).filter(([g, b]) => open.has(g) && !get(b.n) && !b.fin && !b.off);
+  if (!massOk && vanish.length > 5 && vanish.length > Object.values(links).filter(b => !b.r.done).length / 2) throw Object.assign(oops('mass'), { count: vanish.length, ids: vanish.map(([g]) => g) });
+  const merge = async (g, b, task) => { // field by field: a side that changed wins, and Jot pad wins if both did
+    const d = get(b.n), mine = fromNote(d), theirs = fromTask(task), push = [], pull = {};
+    for (const f of FIELDS) {
+      if (mine[f] !== b.l[f]) { if (mine[f] !== theirs[f]) push.push(f); else { b.l[f] = mine[f]; b.r[f] = theirs[f] } }
+      else if (theirs[f] !== b.r[f]) { if (f !== 'text' || theirs.text && !tooLong(mine.text)) pull[f] = b.l[f] = theirs[f]; b.r[f] = theirs[f] }
+    }
+    if (Object.keys(pull).length) write(b.n, { ...d, ...pull, ...('done' in pull ? { done: pull.done ? Date.parse(task.completed) || Date.now() : 0 } : {}) });
+    save();
+    if (!push.length) return;
+    let now; try { now = fromTask(await call('PATCH', at(task.in, g), toTask(mine, push))) } catch (e) { if (e.code === 'missing') return; throw e } // just deleted there: the next sync sorts it out
+    for (const f of push) { b.l[f] = mine[f]; b.r[f] = now[f] }
+    save();
+  };
+  const place = async (g, b, task) => { // which list it is in: like a field, the side that moved it wins, and Jot pad if both did
+    let d = get(b.n); if (!isTodo(d)) return;
+    if (task.in !== b.list) { if (listOf(d) === b.list || offOf(d)) write(b.n, d = { ...d, sec: secOf(task.in) }); b.list = task.in; save() }
+    const want = listOf(d); if (want === b.list || b.stuck === want || task.status === 'completed') return;
+    let r; try { r = await call('POST', `${at(b.list, g)}/move?destinationTasklist=${encodeURIComponent(want)}`) }
+    catch (e) { if (e.code === 'missing') return; if (e.code !== 'google') throw e; b.stuck = want; return save() } // Google will not move repeating tasks: leave it where it is
+    open.delete(g); delete links[g]; delete b.stuck; b.list = want; links[r.id] = b; open.set(r.id, { ...r, in: want }); save();
+  };
+  for (let [g, b] of Object.entries(links)) {
+    if (busy(b.n)) continue;
+    const here = get(b.n), key = here ? offOf(here) : off.has(b.off) && b.off, back = !key && b.off; // off: the pair is kept but frozen, so nothing is copied, deleted or taken for new
+    if (key && (!open.has(g) || open.get(g).in === b.list)) { if (b.off !== key) { b.off = key; save() } continue }
+    if (back) { delete b.off; if (!here) { delete links[g]; save(); continue } }
+    if (!open.has(g) && !allLists.includes(b.list)) { delete links[g]; save(); continue } // the whole list was deleted in Google: keep the note
+    let d = get(b.n), task = open.get(g);
+    if (!task) {
+      if (b.r.done && (!isTodo(d) || d.done)) { if (!isTodo(d)) { if (d || Date.now() - (b.gone ??= Date.now()) > 60000) delete links[g]; save() } else delete b.gone; continue } // finished on both sides, or its note was cleared: Google keeps its record
+      try { task = { ...await call('GET', at(b.list, g)), in: b.list } } catch (e) { if (e.code !== 'missing') throw e }
+      if (busy(b.n)) continue;
+      d = get(b.n);
+    }
+    if (!task || task.deleted) { // moved to another list under a new id?
+      const moved = isTodo(d) && [...open.values()].find(t => !links[t.id] && t.in !== b.list && same(fromTask(t), b.r));
+      if (moved) { delete links[g]; g = moved.id; links[g] = b; task = moved; save() }
+    }
+    if (!task || task.deleted) {
+      if (isTodo(d) && (d.done || same(fromNote(d), b.l)) && !(back && !allLists.includes(back))) { removed.push([b.n, d]); write(b.n, null) } // else it was edited here since: it goes back to Google below
+      delete links[g]; save(); continue;
+    }
+    if (isTodo(d)) { delete b.gone; delete b.fin }
+    else {
+      if (!d && b.fin && task.status !== 'completed') { // ticked, then cleared before that reached Google: finish it there
+        let r; try { r = await call('PATCH', at(task.in, g), { status: 'completed' }) } catch (e) { if (e.code !== 'missing') throw e }
+        open.delete(g); delete b.fin; if (r) { b.r = fromTask(r); b.l = { ...b.l, done: true }; b.gone = Date.now() } else delete links[g]; // remembered for a minute, in case the clearing is undone
+        save(); continue;
+      }
+      if (task.status !== 'completed' && !sure(b)) { save(); continue }
+      if (task.status !== 'completed' && (d || same(fromTask(task), b.r))) { try { await call('DELETE', at(task.in, g)) } catch (e) { if (e.code !== 'missing') throw e } open.delete(g) }
+      delete links[g]; save(); continue;
+    }
+    await merge(g, b, task); await place(g, b, task);
+  }
+  const asSent = v => fromTask(toTask(v)).text; // how Google holds it, which is shorter for a very long note
+  const linked = new Set(Object.values(links).map(b => b.n));
+  for (const { id } of all()) {
+    const d = get(id); if (linked.has(id) || !isTodo(d) || offOf(d) || d.done && !(d.done >= since) || busy(id) || !ready(d)) continue;
+    const mine = fromNote(d), want = listOf(d); if (!mine.text) continue;
+    const twin = !d.done && [...open.values()].find(t => !links[t.id] && t.in === want && fromTask(t).text === asSent(mine));
+    if (twin) { links[twin.id] = { n: id, list: want, l: { ...mine, due: '' }, r: { ...fromTask(twin), due: '' } }; await merge(twin.id, links[twin.id], twin); continue }
+    const t = await call('POST', base(want), toTask(mine, mine.done ? FIELDS : ['text', 'due'])), sent = fromTask(t);
+    links[t.id] = { n: id, list: want, l: { ...mine, done: sent.done }, r: sent }; save();
+  }
+  const tied = new Set(Object.values(links).map(b => b.n)), waiting = new Set(all().filter(n => isTodo(n) && !n.done && !offOf(n) && !tied.has(n.id)).map(n => listOf(n) + '\n' + asSent(fromNote(n))));
+  for (const [g, t] of open) {
+    const v = fromTask(t); if (links[g] || !v.text || waiting.has(t.in + '\n' + v.text)) continue; // its own note is only being edited or sorted: join them next time
+    links[g] = { n: write(null, v, t.in), list: t.in, l: v, r: { ...v } }; save();
+  }
+  return removed;
+}
+/* /SYNC-CORE */
+
+let gt = { step: 'idle' }, glink = LS.get('glink', {}), gbusy = false, gagain = false, gT, fresh = false, massOk = false, gturn = 0, gtry = 0, gcount = 1, gall = [], gpick = false;
+const glist = () => LS.get('glist', null);
+const dev = LS.get('dev', null) ?? (d => (LS.set('dev', d), d))(newId('d'));
+const offSet = () => new Set(store.get('gskip')?.off ?? []), saveOff = off => put('gskip', { t: 'g', off: [...off] }); // kept apart from gsync, so the choices survive a disconnect
+// a Google list that is switched off is out of sight here: its section and notes are kept, but not shown, counted, searched or sorted
+function hiddenSecs() { const off = glist() ? offSet() : new Set(); return new Set(off.size ? allSections().filter(s => off.has(s.gl)).map(s => s.id) : []) }
+const listed = sec => !!glist() && !!store.get(sec)?.gl; // a section that is a Google list: what is put there is a to-do
+const claim = d => { put('gsync', d); keepLocal(); flush() }; // a record next to the notes says which one computer syncs, so two never copy each other's copies
+const PAUSED = 'Your notes aren’t reaching the cloud right now, so Google Tasks is paused. It carries on by itself.';
+const notesLost = () => { fresh = false; if (gt.step === 'on') setG('on', { msg: PAUSED }) };
+function markDone(gone) { let hit = 0; for (const b of Object.values(glink)) if (gone.has(b.n)) { b.fin = 1; hit = 1 } if (hit) LS.set('glink', glink) }
+const SAY = { offline: 'Can’t reach Google. Trying again soon.', busy: 'Google is busy. Trying again soon.', helper: 'The sync stopped. Trying again soon.', nonode: 'This needs Node.js in its usual place. Install it from nodejs.org, then try again.',
+  signin: 'Your Google sign-in ended. Sign in again to keep syncing.', client: 'Google didn’t accept the credentials file. Choose it again.', apioff: 'Turn on the Google Tasks API in your Google Cloud project, wait a few minutes, then try again.',
+  missing: 'That Google list is gone. Choose another one.', badfile: 'That isn’t a Desktop app credentials file. Download the JSON file from your OAuth client.', denied: 'Google access wasn’t approved.', timeout: 'Sign-in took too long. Try again.' };
+function setG(step, more = {}) { gt = { step, ...more }; drawG() }
+function drawG() {
+  const b = $('#gtBtn'), P = $('#gt'), { step, msg, lists, last, count } = gt, l = glist();
+  b.classList.toggle('bad', !!l && step !== 'on' || !!msg);
+  if (P.hidden) return;
+  const text = msg ?? { idle: 'Keep your to-dos in step with Google Tasks.', file: 'Choose the credentials file you downloaded from Google.', sign: 'Sign in to Google in your browser.', wait: 'Finish signing in, in your browser.', pick: 'Which list should To do use? Your other Google lists become sections here. Ideas stay in Jot pad.', load: 'Connecting…',
+    mass: `${count} to-dos are gone from Jot pad. Delete them from Google Tasks too?`, on: gpick ? 'Unticked Google lists are hidden here. Nothing is deleted.' : `Syncing${offSet().size ? '' : ' all your lists'} by itself. To do uses ${l?.title}.${last ? ` Last synced ${new Date(last).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : ''}` }[step];
+  const btn = { idle: [['connect', 'Connect']], file: [['file', 'Choose file']], sign: [['login', 'Sign in'], ['file', 'Change file']], wait: [['cancel', 'Cancel']], pick: [['start', 'Start syncing'], ['off', 'Disconnect']], mass: [['restore', 'Bring them back'], ['massdel', 'Delete']], on: gpick ? [['back', 'Done']] : [['now', 'Sync now'], ['lists', 'Choose lists'], ['off', 'Disconnect']] }[step] ?? [];
+  const html = `<p role="status">${esc(text)}</p>${step === 'pick' ? `<select id="gtList" aria-label="Google Tasks list">${lists.map(x => `<option value="${esc(x.id)}">${esc(x.title)}</option>`).join('')}<option value="">New list: Jot pad</option></select>` : ''}${step === 'on' && gpick ? `<div id="gtLists">${choices().map(c => `<label><input type="checkbox" data-k="${esc(c.id)}" ${c.on ? 'checked' : ''} ${c.main ? 'disabled' : ''}><span>${esc(c.name)}${c.note ? `<small>${esc(c.note)}</small>` : ''}</span></label>`).join('')}</div>` : ''}${btn.map(([a, t], i) => `<button class="${i ? 'mini' : 'btn'}" data-g="${a}">${t}</button>`).join('')}`;
+  if (P.dataset.was !== html || !P.firstChild) {
+    const k = document.activeElement?.dataset?.k, top = $('#gtLists')?.scrollTop; P.innerHTML = html; P.dataset.was = html;
+    if (top) $('#gtLists')?.scrollTo(0, top); if (k) P.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
+  } // so a background sync does not disturb a focused button
+}
+function choices() { // every Google list, then sections that exist only here
+  const off = offSet(), known = new Set(store.get('gsync')?.known ?? []), secs = allSections(), l = glist();
+  return [{ id: l.id, name: 'To do', note: l.title, main: true, on: true },
+    ...gall.filter(x => x.id !== l.id).map(x => ({ id: x.id, name: secs.find(s => s.gl === x.id)?.name ?? x.title, on: !off.has(x.id) && (!known.has(x.id) || secs.some(s => s.gl === x.id)) })),
+    ...secs.filter(s => !s.gl).map(s => ({ id: s.id, name: s.name, note: 'Only in Jot pad, goes to ' + l.title, on: !off.has(s.id) }))];
+}
+$('#gt').addEventListener('change', e => {
+  const k = e.target.dataset.k; if (!k) return;
+  const off = offSet(), g = store.get('gsync'); e.target.checked ? off.delete(k) : off.add(k); saveOff(off);
+  if (e.target.checked && g?.known?.includes(k) && !allSections().some(s => s.gl === k)) put('gsync', { ...g, known: g.known.filter(x => x !== k) }); // its section was deleted here: bring it back
+  keepLocal(); render(); flush(); drawG(); queueG(0);
+});
+async function openG(asked) { // find out how far the connection has come
+  if (!desk?.childProcess) return;
+  let st = await desk.permissions.state('full-access').catch(() => '');
+  if (st !== 'granted' && asked) {
+    hold = Infinity;
+    try { if (st === 'denied') await desk.permissions.manage(); else await desk.permissions.request(['full-access']) } catch (e) { console.warn(e) } finally { hold = 0 }
+    st = await desk.permissions.state('full-access').catch(() => '');
+  }
+  if (st !== 'granted') return setG('idle', asked || glist() ? { msg: 'Jot pad needs full access to sync with Google Tasks.' } : {});
+  if (!asked && !glist()) return setG('idle');
+  setG('load');
+  try {
+    const s = await ask('status');
+    if (!s.client) return setG('file'); if (!s.signed) return setG('sign', glist() ? { msg: SAY.signin } : {});
+    if (glist()) { setG('on'); return queueG(0) }
+    const lists = []; for (let page = ''; ;) { const r = await api('GET', '/users/@me/lists?maxResults=100' + (page && '&pageToken=' + encodeURIComponent(page))); lists.push(...r.items ?? []); if (!(page = r.nextPageToken)) break }
+    setG('pick', { lists });
+  } catch (e) { failG(e, 'idle') }
+}
+function failG(e, step) {
+  if (e.code === 'stopped') return; console.warn('google', e);
+  if (e.code === 'missing') { LS.set('glist', null); LS.set('glink', glink = {}); step = 'idle' }
+  if (e.code === 'mass') return setG('mass', { count: e.count, ids: e.ids });
+  setG({ signin: 'sign', client: 'file', badfile: 'file', nonode: 'idle' }[e.code] ?? step, { msg: SAY[e.code] ?? 'Google Tasks sync hit a problem. ' + e.message });
+}
+const queueG = ms => { if (!glist()) return; clearTimeout(gT); gT = setTimeout(syncG, ms) };
+async function syncG() {
+  if (!desk?.childProcess || gt.step !== 'on' || !glist()) return;
+  if (!fresh) return cloud === 'off' ? setG('on', { msg: PAUSED }) : undefined;
+  if (store.get('gsync')?.dev !== dev) { gturn++; LS.set('glist', null); LS.set('glink', glink = {}); return setG('idle', { msg: 'Another computer took over Google Tasks sync, or it was turned off there. Connect to sync from this one.' }) }
+  if (gbusy) { gagain = true; return }
+  gbusy = true; gtry = Date.now(); const turn = gturn;
+  let wrote = false, again = 0; const removed = [];
+  try {
+    const g = store.get('gsync'), known = new Set(g.known ?? []), had = known.size, off = offSet(), wasOff = [...off].join(), main = glist().id, alive = () => turn === gturn;
+    const { all: allLists, active, lists } = await syncLists({ api, main, known, off, alive, secs: allSections, write(id, d) { id ??= newId('s'); put(id, d); keepLocal(); wrote = true; return id } });
+    gcount = active.length; gall = lists;
+    if (known.size !== had) { put('gsync', { ...store.get('gsync'), known: [...known] }); keepLocal(); wrote = true }
+    if ([...off].join() !== wasOff) { saveOff(off); keepLocal(); wrote = true }
+    const offOf = d => { const now = offSet(); return [store.get(d.sec)?.gl, d.sec].find(k => k && now.has(k)) }; // read fresh, so a switch counts even halfway through a sync
+    const secOf = l => allSections().find(s => s.gl === l)?.id ?? '', listOf = d => { const l = store.get(d.sec)?.gl; return active.includes(l) ? l : main };
+    await syncOnce({ api, removed, list: main, lists: active, allLists, listOf, secOf, off, offOf, since: g.at, // finished notes from before connecting are not sent
+      links: glink, massOk, get: id => store.get(id), all: allNotes, alive,
+      sure: b => { if (massOk) return true; b.gone ??= Date.now(); if (Date.now() - b.gone > 8000) return true; again ||= 9000; return false }, // leaves time for Undo
+      busy: id => id === openId && !!document.activeElement?.closest?.('.ed') || id === drag,
+      ready: d => { if (!sample || !canSort(d) || Date.now() - d.at > 8000) return true; again = 3000; return false }, // give auto-sort a moment to decide it is a to-do
+      save: () => { if (!LS.set('glink', glink)) throw oops('full', 'This device has no room to remember what was synced.') },
+      write(id, d, l) {
+        if (!id) { id = newId('n'); d = { t: 'n', text: d.text, kind: 'todo', due: d.due, sec: secOf(l), fix: 0, lock: 1, sorted: 1, done: 0, at: Date.now() } }
+        put(id, d); keepLocal(); wrote = true; if (id === openId) render(true); return id; // an open editor must not keep the old words
+      } });
+    massOk = false; if (turn === gturn) setG('on', { last: Date.now() });
+  } catch (e) { massOk = false; if (e.code === 'missing' && !e.main) e = oops('busy'); if (turn === gturn) failG(e, 'on') }
+  if (wrote) { render(); flush() }
+  if (removed.length) toast(`Removed ${removed.length} deleted in Google Tasks`, () => change(removed));
+  gbusy = false; if (gagain) { gagain = false; queueG(500) } else if (again) queueG(again);
+}
+$('#gtBtn').onclick = () => { const P = $('#gt'); P.hidden = !P.hidden; $('#gtBtn').setAttribute('aria-pressed', !P.hidden); drawG(); if (!P.hidden && !['on', 'wait', 'mass', 'load'].includes(gt.step)) desk.permissions.state('full-access').then(s => s === 'granted' && openG(true)).catch(console.warn) };
+$('#gt').onclick = async e => {
+  const a = e.target.closest('[data-g]')?.dataset.g; if (!a) return;
+  if (a === 'connect') return openG(true);
+  if (a === 'file') { hold = Infinity; return $('#gtFile').click() }
+  if (a === 'login') { hold = Infinity; setG('wait'); try { await ask('login', {}, 330000); hold = 0; await openG(true) } catch (x) { x.code === 'cancelled' ? setG('sign') : failG(x, 'sign') } finally { hold = 0 } }
+  if (a === 'cancel') ask('cancel').catch(console.warn);
+  if (a === 'now') { setG('on', { msg: 'Syncing…' }); if (fresh) queueG(0); else setG('on', { msg: 'Waiting for your notes to load. Sync starts by itself.' }) }
+  if (a === 'lists' || a === 'back') { gpick = a === 'lists'; drawG(); if (gpick) $('#gtLists input:enabled')?.focus() }
+  if (a === 'massdel') { massOk = true; setG('on'); queueG(0) }
+  if (a === 'restore') { gt.ids.forEach(g => delete glink[g]); LS.set('glink', glink); setG('on'); queueG(0) }
+  if (a === 'start') {
+    const s = $('#gtList'), pick = { id: s.value, title: s.selectedOptions[0].textContent }; setG('load');
+    try { if (!pick.id) { const r = await api('POST', '/users/@me/lists', { title: 'Jot pad' }); pick.id = r.id; pick.title = r.title } LS.set('glink', glink = {}); LS.set('glist', pick); claim({ t: 'g', dev, at: Date.now(), known: store.get('gsync')?.known ?? [] }); setG('on'); queueG(0) } catch (x) { failG(x, 'idle') }
+  }
+  if (a === 'off') { gturn++; gpick = false; clearTimeout(gT); LS.set('glist', null); LS.set('glink', glink = {}); if (store.get('gsync')?.dev === dev) claim(null); setG('idle', { msg: 'Disconnected. Nothing was deleted.' }); ask('logout').catch(console.warn) }
+};
+$('#gtFile').onchange = async e => {
+  hold = 0; const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { if (f.size > 20000) throw oops('badfile'); await ask('client', { json: await f.text() }); setG('sign') } catch (x) { failG(x, 'file') }
+};
+$('#gtFile').addEventListener('cancel', () => hold = 0);
+// Google cannot tell the app about changes, so it looks: often while the pad is open, less as a pill, and never near Google's daily limit
+setInterval(() => { if (gt.step === 'on' && Date.now() - gtry > Math.max(mode === 'open' ? 15000 : 60000, (gcount + 1) * 2500)) queueG(0) }, 1000);
+setInterval(() => glist() && gt.step === 'idle' && openG(), 60000);
+addEventListener('online', () => queueG(1000));
+addEventListener('focus', () => { if (Date.now() - gtry > 5000) queueG(300) });
 
 /* ---------- start ---------- */
 onDraft(); render(true);
@@ -730,17 +1122,19 @@ const slow = setTimeout(() => { if (cloud === 'wait') { cloud = 'off'; status() 
   const [db, user] = await Promise.all([use('db'), use('user')]), uid = await user?.id();
   if (!db || !uid) { cloud = 'off'; return status() }
   const who = LS.get('uid', null);
-  if (who && who !== uid) { store = new Map(); pend = {}; render(true) }
+  if (who && who !== uid) { store = new Map(); pend = {}; gturn++; LS.set('glist', null); LS.set('glink', glink = {}); if (desk) setG('idle'); render(true) }
   LS.set('uid', uid);
   const c = db.collection('data/users/' + uid);
-  c.onSnapshot(s => {
+  const sub = () => c.onSnapshot(s => {
     if (s.metadata.fromCache && s.empty) return;
     clearTimeout(slow);
     store = new Map(s.docs.map(d => [d.id, d.data()]));
     for (const [id, d] of Object.entries(pend)) d ? store.set(id, d) : store.delete(id);
     if (!s.metadata.fromCache && cloud !== 'retry') cloud = 'ok';
     keepLocal(); render();
-  }, e => { console.warn('db', e); col = null; cloud = 'off'; status() });
+    if (!s.metadata.fromCache) { const first = !fresh; fresh = true; if (!col) { col = c; flush() } if (first && gt.msg === PAUSED) setG('on'); queueG(first ? 0 : 1200) }
+  }, e => { console.warn('db', e); col = null; cloud = 'off'; notesLost(); status(); setTimeout(sub, 30000) });
+  sub();
   col = c; flush();
 })();
 document.addEventListener('visibilitychange', () => { if (document.hidden) commitText(); else render() });
