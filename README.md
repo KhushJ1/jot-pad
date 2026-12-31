@@ -2,11 +2,10 @@
 
 A quick notepad and to-do list in one. Type, dictate or paste whatever is on your mind, and it gets saved and filed under **To do**, **Ideas** or a section you made.
 
-The whole app is one HTML file with no dependencies and no build step. It works in any modern browser. Run as a [Claude](https://claude.ai) artifact and installed from the Claude desktop app, it also shrinks to a small floating pill and can sync with **Google Tasks**, if you want it to.
+The whole app is one HTML file with no dependencies and no build step. It works in any modern browser. Run as a [Claude](https://claude.ai) artifact and installed from the Claude desktop app, it also stays out of sight until you press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd>, and can sync with **Google Tasks**, if you want it to.
 
 <p>
   <img src="docs/pad.png" width="320" alt="Jot pad with notes under To do, Ideas and a Garden section">
-  <img src="docs/preview.png" width="256" alt="The hover preview listing recent notes">
 </p>
 
 ## Features
@@ -14,7 +13,7 @@ The whole app is one HTML file with no dependencies and no build step. It works 
 - **Quick capture:** press Enter to save. Each note becomes a to-do or an idea, and due dates like "tomorrow" or "Jan 5" are picked up.
 - **Split up:** turns a block of text into separate to-dos and ideas.
 - **Sections:** make your own, and drag notes up, down and between them.
-- **Floating pill (installed app):** hover for recent notes, click to open. It snaps to corners and edges.
+- **Out of sight (installed app):** nothing on screen until you press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd>. Press it again, press <kbd>Esc</kbd> or click away to hide it.
 - **Google Tasks (optional, installed app):** to-dos sync both ways, and each Google list is a section.
 - **Undo** for changes, plus search, and light and dark themes.
 
@@ -25,14 +24,14 @@ The whole app is one HTML file with no dependencies and no build step. It works 
 | Notes, to-dos, sections, dragging | Yes | Yes |
 | Saving | Only in that browser | Your Claude account |
 | Sorting and Split up | Basic, by keywords and lines | Done by Claude |
-| Dictation | Your computer's own | Claude's in the Claude app, <kbd>Win</kbd>+<kbd>H</kbd> in the pill |
-| Floating pill, shortcut, tray icon | No | Yes, once installed |
+| Dictation | Your computer's own | Claude's in the Claude app, <kbd>Win</kbd>+<kbd>H</kbd> once installed |
+| Hidden until you press the shortcut | No | Yes, once installed |
 | Google Tasks sync | No | Optional, once installed on Windows |
 
 **Google Tasks is never required.** Jot pad works fully without it, and nothing goes to Google Tasks until you connect it yourself.
 
 - [Use it in a browser](#use-it-in-a-browser): the quickest start
-- [Get the floating pill, without Google Tasks](#get-the-floating-pill-without-google-tasks)
+- [Install the app, without Google Tasks](#install-the-app-without-google-tasks)
 - [Add Google Tasks](#add-google-tasks-optional): do the step above first, then this
 
 ## Use it in a browser
@@ -42,9 +41,9 @@ The whole app is one HTML file with no dependencies and no build step. It works 
 
 Notes stay in that browser on that computer. Clearing the browser's site data deletes them.
 
-## Get the floating pill, without Google Tasks
+## Install the app, without Google Tasks
 
-You need a Claude account and the Claude desktop app. Some features may depend on your plan or your organization's settings. The pill was built for Windows and hasn't been tested on a Mac.
+You need a Claude account and the Claude desktop app. Some features may depend on your plan or your organization's settings. The installed app was built for Windows and hasn't been tested on a Mac.
 
 1. Download `index.html` from this repo.
 2. In the Claude desktop app, start a chat, attach the file and send:
@@ -60,12 +59,13 @@ This makes your own private copy. It isn't connected to anyone else's notes.
 
 | Action | How |
 |---|---|
-| Open or hide the pad | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd>, or click the pill |
+| Open or hide the pad | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd>, or click the tray icon |
 | Save a note | <kbd>Enter</kbd> (<kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line) |
-| Shrink to the pill | <kbd>Esc</kbd>, or click away |
-| Move the pill | Hover, then drag the blue **Recent** bar |
+| Hide the pad | <kbd>Esc</kbd>, or click away. The pin button keeps it open |
 | Move a note | Drag it, or focus its handle and press <kbd>↑</kbd> <kbd>↓</kbd> |
 | Quit | Right-click the tray icon, then **Exit** |
+
+If another app already uses the shortcut, Jot pad stays on screen as a small pill instead. Click it to open the pad.
 
 ## Add Google Tasks (optional)
 
@@ -94,7 +94,7 @@ If sign-in fails at first, wait a little and try again. Google says new settings
 
 ### How the sync behaves
 
-- **It runs by itself** while Jot pad is open. Your changes go out in a few seconds, and Google's come in about every 15 seconds, or every minute as a pill.
+- **It runs by itself** while Jot pad is open. Your changes go out in a few seconds, and Google's come in about every 15 seconds, or every minute or so while it is hidden.
 - **Lists are sections.** To-dos in a section with no Google list go to your main list. Ideas are never sent.
 - **Choose lists** (circular arrows button) turns lists on and off. An unticked Google list is hidden from Jot pad, and nothing is deleted.
 - **If both sides changed the same thing**, Jot pad's version wins.
@@ -125,7 +125,7 @@ Found a security problem? Please use **Security > Report a vulnerability** on th
 
 ## Changing it
 
-Edit `index.html` and reload. The styles sit next to the parts they style, and the script at the bottom is split into commented parts: storage, organizing, drawing the list, moving notes, writing and dictating, the pill, Google Tasks, and the installed app.
+Edit `index.html` and reload. The styles sit next to the parts they style, and the script at the bottom is split into commented parts: storage, organizing, drawing the list, moving notes, writing and dictating, hiding and showing, Google Tasks, and the installed app.
 
 The sync has tests that run against a pretend Google, so they never touch a real account. With Node.js installed, run `node tests/run.js`. For the tests that click through the real page, run `node tests/browser/server.js` and open http://localhost:4817/bb.
 
