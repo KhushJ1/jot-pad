@@ -2,7 +2,7 @@
 
 A quick notepad and to-do list in one. Type, dictate or paste whatever is on your mind, and it gets saved and filed under **To do**, **Ideas** or a section you made.
 
-The whole app is one HTML file with no dependencies and no build step. It works in any modern browser. Run as a [Claude](https://claude.ai) artifact and installed from the Claude desktop app, it also shrinks to a small floating pill.
+The whole app is one HTML file with no dependencies and no build step. It works in any modern browser. Run as a [Claude](https://claude.ai) artifact and installed from the Claude desktop app, it also shrinks to a small floating pill and can sync with **Google Tasks**, if you want it to.
 
 <p>
   <img src="docs/pad.png" width="320" alt="Jot pad with notes under To do, Ideas and a Garden section">
@@ -15,6 +15,7 @@ The whole app is one HTML file with no dependencies and no build step. It works 
 - **Split up:** turns a block of text into separate to-dos and ideas.
 - **Sections:** make your own, and drag notes up, down and between them.
 - **Floating pill (installed app):** hover for recent notes, click to open. It snaps to corners and edges.
+- **Google Tasks (optional, installed app):** to-dos sync both ways, and each Google list is a section.
 - **Undo** for changes, plus search, and light and dark themes.
 
 ## Which version do you want?
@@ -26,6 +27,13 @@ The whole app is one HTML file with no dependencies and no build step. It works 
 | Sorting and Split up | Basic, by keywords and lines | Done by Claude |
 | Dictation | Your computer's own | Claude's in the Claude app, <kbd>Win</kbd>+<kbd>H</kbd> in the pill |
 | Floating pill, shortcut, tray icon | No | Yes, once installed |
+| Google Tasks sync | No | Optional, once installed on Windows |
+
+**Google Tasks is never required.** Jot pad works fully without it, and nothing goes to Google Tasks until you connect it yourself.
+
+- [Use it in a browser](#use-it-in-a-browser): the quickest start
+- [Get the floating pill, without Google Tasks](#get-the-floating-pill-without-google-tasks)
+- [Add Google Tasks](#add-google-tasks-optional): do the step above first, then this
 
 ## Use it in a browser
 
@@ -34,7 +42,7 @@ The whole app is one HTML file with no dependencies and no build step. It works 
 
 Notes stay in that browser on that computer. Clearing the browser's site data deletes them.
 
-## Get the full version with the floating pill
+## Get the floating pill, without Google Tasks
 
 You need a Claude account and the Claude desktop app. Some features may depend on your plan or your organization's settings. The pill was built for Windows and hasn't been tested on a Mac.
 
@@ -44,7 +52,9 @@ You need a Claude account and the Claude desktop app. Some features may depend o
    > Publish this file as an artifact exactly as it is. Declare these capabilities: `db`, `user`, `sample`, `dictation`, `desktop`, and `ui` with `claims: "all"`.
 
 3. Open the artifact and press **Install**, then open Jot pad from your apps.
-4. Press **Turn on** and allow the prompts for the floating window, the shortcut and the tray icon.
+4. Press **Allow all**. It asks for full access, which covers the floating window, the shortcut, the tray icon and hiding the taskbar button. If you say no, it asks for the floating window, shortcut and tray icon only, and those still work. [What full access is used for](#privacy-and-security)
+
+That's all. To keep using Jot pad without Google Tasks, ignore the circular arrows button at the top. You can connect later at any time. Claude asks for permission again after each new version of your artifact.
 
 This makes your own private copy. It isn't connected to anyone else's notes.
 
@@ -57,23 +67,67 @@ This makes your own private copy. It isn't connected to anyone else's notes.
 | Move a note | Drag it, or focus its handle and press <kbd>↑</kbd> <kbd>↓</kbd> |
 | Quit | Right-click the tray icon, then **Exit** |
 
+## Add Google Tasks (optional)
+
+You need the installed app from the section above, Windows, and [Node.js](https://nodejs.org) 18.2 or newer in its usual place (`C:\Program Files\nodejs`). Google also needs you to make your own free "client", a small file that lets your copy of Jot pad ask for access. You do this once.
+
+### 1. Set up Google
+
+Use the Google account that has your tasks.
+
+1. [Create a project](https://console.cloud.google.com/projectcreate) with any name, and keep it selected.
+2. Open the [Google Tasks API](https://console.cloud.google.com/apis/library/tasks.googleapis.com) and press **Enable**.
+3. Open [Google Auth Platform](https://console.cloud.google.com/auth/overview), press **Get started**, and enter an app name and your email. Then choose who can use it:
+   - **Personal Gmail:** choose **External**. Afterwards, open **Audience** and press **Publish app**, or Google signs you out every 7 days.
+   - **Work or school account:** choose **Internal**, if your organization allows it. There is nothing to publish, but only accounts in that organization can sign in.
+4. Open **Clients**, press **Create client**, choose **Desktop app**, and press **Create**.
+5. Press **Download JSON** straight away, because Google doesn't show the secret again. Keep the file private, and never add it to a repo.
+
+### 2. Connect Jot pad
+
+1. Press the **circular arrows** button at the top, then **Connect**. Allow full access if it asks.
+2. Press **Choose file** and pick the JSON file.
+3. Press **Sign in** and approve access in your browser. With External, Google warns that the app isn't verified. It is your own app, so press **Advanced** and continue.
+4. Pick the list that **To do** should use, then press **Start syncing**. For a careful first try, pick **New list: Jot pad**.
+
+If sign-in fails at first, wait a little and try again. Google says new settings can take from 5 minutes to a few hours. Once syncing works, you can delete the downloaded file, since Jot pad keeps its own copy.
+
+### How the sync behaves
+
+- **It runs by itself** while Jot pad is open. Your changes go out in a few seconds, and Google's come in about every 15 seconds, or every minute as a pill.
+- **Lists are sections.** To-dos in a section with no Google list go to your main list. Ideas are never sent.
+- **Choose lists** (circular arrows button) turns lists on and off. An unticked Google list is hidden from Jot pad, and nothing is deleted.
+- **If both sides changed the same thing**, Jot pad's version wins.
+- **Turning a synced to-do into an idea** deletes its Google task. Clearing finished to-dos leaves them completed in Google.
+- **Deleting a section** moves its to-dos to your main list and keeps the Google list.
+- **One computer at a time.** Connecting on another computer moves the sync there.
+- **Repeating tasks** can't be moved between lists. That is a Google limit.
+
+### Stop using Google Tasks
+
+Press the circular arrows button, then **Disconnect**. Your notes and tasks stay where they are, and Jot pad carries on without Google. To remove every trace, also delete the `.jotpad` folder in your user folder, and delete the project you made in Google Cloud.
+
 ## Privacy and security
 
 - **Your notes aren't in this repo or in the code.** In a browser they stay in local storage. As an artifact they are saved privately under your Claude account, with a copy on your computer.
 - **Notes are sent to Claude** to be sorted or split, only in the artifact version and only after you allow it. This counts toward your Claude usage.
-- **No analytics, accounts or API keys.** The only outside request the page itself makes is to Google Fonts. Delete the `fonts.googleapis.com` line to stop it, and your system font is used.
+- **No analytics.** Without Google Tasks there are no API keys either, and the only outside request the page itself makes is to Google Fonts. Delete the `fonts.googleapis.com` line to stop it, and your system font is used.
 - **Note text is always escaped** before it is shown, so HTML pasted into a note never runs.
-- **Full access is optional.** On Windows the app can ask for it. That permission lets an app run programs and change files, so read this before allowing it. Jot pad uses it to run two fixed PowerShell scripts, both readable in `index.html`:
+- **Full access is optional.** On Windows the app can ask for it. That permission lets an app run programs and change files, so read this before allowing it. Jot pad uses it to run three fixed scripts, all readable in `index.html`:
   - `OFFBAR` removes Jot pad's own taskbar button.
   - `VK` presses <kbd>Win</kbd>+<kbd>H</kbd> to start Windows voice typing.
+  - `HELPER` talks to Google Tasks through Node.js. It runs only if you connect, or open the sync panel with full access allowed, and contacts Google only once you sign in.
 
-  Neither script is given your notes. Everything else works if you say no.
+  The first two are never given your notes. `HELPER` is given the to-dos it syncs. Everything except these three works if you say no.
+- **Your Google sign-in stays on your computer**, in `.jotpad\google.json` in your user folder. It is **not encrypted**, so anyone who can use your Windows account could read it. It is never saved in the artifact or its database. Jot pad asks Google for access to Tasks only, not mail, calendar or files.
 
 Found a security problem? Please use **Security > Report a vulnerability** on this repo instead of opening a public issue.
 
 ## Changing it
 
-Edit `index.html` and reload. The styles sit next to the parts they style, and the script at the bottom is split into commented parts: storage, organizing, drawing the list, moving notes, writing and dictating, the pill, and the installed app.
+Edit `index.html` and reload. The styles sit next to the parts they style, and the script at the bottom is split into commented parts: storage, organizing, drawing the list, moving notes, writing and dictating, the pill, Google Tasks, and the installed app.
+
+The sync has tests that run against a pretend Google, so they never touch a real account. With Node.js installed, run `node tests/run.js`. For the tests that click through the real page, run `node tests/browser/server.js` and open http://localhost:4817/bb.
 
 ## Credits and license
 
