@@ -14,7 +14,7 @@ The whole app is one HTML file with no dependencies and no build step. It works 
 - **Split up:** turns a block of text into separate to-dos and ideas.
 - **Sections:** make your own, and drag notes up, down and between them.
 - **Out of sight (installed app):** nothing on screen until you press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd>. Press it again, press <kbd>Esc</kbd> or click away to hide it.
-- **Google Tasks (optional, installed app):** to-dos sync both ways, and each Google list is a section.
+- **Google Tasks (optional, installed app):** to-dos and ideas sync both ways, and each Google list is a section.
 - **Undo** for changes, plus search, and light and dark themes.
 
 ## Which version do you want?
@@ -88,18 +88,20 @@ Use the Google account that has your tasks.
 1. Press the **circular arrows** button at the top, then **Connect**. Allow full access if it asks.
 2. Press **Choose file** and pick the JSON file.
 3. Press **Sign in** and approve access in your browser. With External, Google warns that the app isn't verified. It is your own app, so press **Advanced** and continue.
-4. Pick the list that **To do** should use, then press **Start syncing**. For a careful first try, pick **New list: Jot pad**.
+4. Tick the Google lists you want in Jot pad, then press **Done**. They start unticked. For a careful first try, tick none.
 
 If sign-in fails at first, wait a little and try again. Google says new settings can take from 5 minutes to a few hours. Once syncing works, you can delete the downloaded file, since Jot pad keeps its own copy.
 
 ### How the sync behaves
 
 - **It runs by itself** while Jot pad is open. Your changes go out in a few seconds, and Google's come in about every 15 seconds, or every minute or so while it is hidden.
-- **Lists are sections.** To-dos in a section with no Google list go to your main list. Ideas are never sent.
-- **Choose lists** (circular arrows button) turns lists on and off. An unticked Google list is hidden from Jot pad, and nothing is deleted.
+- **Every section is a Google list.** Sections you make in Jot pad get a Google list of their own. Your other Google lists come in when you tick them.
+- **There is no To do section** while connected. Claude files each new to-do in the closest list. If there is no list yet, it waits under **Unsorted** and stays out of Google.
+- **Ideas sync too**, with a Google list called **Ideas**. Jot pad makes it when you have a first idea, or uses yours if you already have one. Google shows them as ordinary tasks. The ideas you already have are sent when you connect. To stop, untick **Ideas** in **Choose lists**. You can then delete the Ideas list in Google, and your ideas stay in Jot pad.
+- **Choose lists** (circular arrows button) turns lists on and off. An unticked list is hidden from Jot pad, and nothing is deleted. Ideas and lists made in Jot pad stay visible and just stop syncing.
 - **If both sides changed the same thing**, Jot pad's version wins.
-- **Turning a synced to-do into an idea** deletes its Google task. Clearing finished to-dos leaves them completed in Google.
-- **Deleting a section** moves its to-dos to your main list and keeps the Google list.
+- **Turning a to-do into an idea**, or back, moves its Google task to the other list. Clearing finished to-dos leaves them completed in Google.
+- **Hide** on a section does the same as unticking it. To delete a list for good, delete it in Google Tasks. Its to-dos stay in Jot pad until you delete them there too.
 - **One computer at a time.** Connecting on another computer moves the sync there.
 - **Repeating tasks** can't be moved between lists. That is a Google limit.
 
@@ -118,7 +120,7 @@ Press the circular arrows button, then **Disconnect**. Your notes and tasks stay
   - `VK` presses <kbd>Win</kbd>+<kbd>H</kbd> to start Windows voice typing.
   - `HELPER` talks to Google Tasks through Node.js. It runs only if you connect, or open the sync panel with full access allowed, and contacts Google only once you sign in.
 
-  The first two are never given your notes. `HELPER` is given the to-dos it syncs. Everything except these three works if you say no.
+  The first two are never given your notes. `HELPER` is given the to-dos and ideas it syncs. Everything except these three works if you say no.
 - **Your Google sign-in stays on your computer**, in `.jotpad\google.json` in your user folder. It is **not encrypted**, so anyone who can use your Windows account could read it. It is never saved in the artifact or its database. Jot pad asks Google for access to Tasks only, not mail, calendar or files.
 
 Found a security problem? Please use **Security > Report a vulnerability** on this repo instead of opening a public issue.
