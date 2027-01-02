@@ -308,7 +308,7 @@ ${secRule()}
           due: /^\d{4}-\d\d-\d\d$/.test(p.due) ? p.due : split ? findDue(p.text) : cur.due }]);
       });
     }
-    if (edits.length) change(edits, splits ? `Split into ${splits} notes` : batch.length === 1 && moved ? `Filed under ${moved}` : '');
+    if (edits.length) { change(edits, splits ? `Split into ${splits} notes` : batch.length === 1 && moved ? `Filed under ${moved}` : ''); queueSort() } // there may be more than 25
   } catch (e) {
     if (/not_granted|disabled|not_declared|removed/.test(e?.code)) sample = null;
     else if (e?.code === 'rate_limited') toast('Couldn’t auto-sort right now. Your notes are saved.');
@@ -330,7 +330,7 @@ function item(n, drag) {
   const open = n.id === openId, h = home(n), own = n.sec === h;
   return `<div class="it ${n.done ? 'done' : ''}" data-row="${esc(n.id)}">${mark(n)}<button class="tx" data-act="open" data-id="${esc(n.id)}" aria-expanded="${open}">${esc(n.text)}</button>${!n.done && dueText(n.due) || '<span class="sp"></span>'}${drag === true ? `<button class="grip" data-act="grip" data-id="${esc(n.id)}" title="Drag to move" aria-label="Move ${esc(n.text.slice(0, 60))}: drag, or press the up and down arrows">${DOTS}</button>` : ''}${open ? `<div class="ed">
 <textarea id="edText" aria-label="Edit note">${esc(n.text)}</textarea>
-<div class="row">${own ? `<div class="seg">${[['todo', 'To-do'], ['idea', 'Idea']].map(([k, l]) => `<button data-act="kind" data-k="${k}" aria-pressed="${(n.kind === 'todo') === (k === 'todo')}">${l}</button>`).join('')}</div>` : ''}
+<div class="row">${own && !listed(h) ? `<div class="seg">${[['todo', 'To-do'], ['idea', 'Idea']].map(([k, l]) => `<button data-act="kind" data-k="${k}" aria-pressed="${(n.kind === 'todo') === (k === 'todo')}">${l}</button>`).join('')}</div>` : ''}
 <select id="edSec" aria-label="Section">${[...glist() && h !== 'todo' ? [] : ['todo'], 'ideas', ...sections().map(s => s.id)].map(g => `<option value="${esc(g)}" ${g === h ? 'selected' : ''}>${esc(nameOf(g))}</option>`).join('')}</select>
 <input id="edDue" type="date" aria-label="Due date" value="${esc(n.due)}">
 <button class="mini del" data-act="del">Delete</button><button class="mini" data-act="close">Close</button></div></div>` : ''}</div>`;
@@ -344,7 +344,7 @@ function render(force) {
   stale = false;
   const secs = sections(), all = notes(), ids = [...!glist() || all.some(n => home(n) === 'todo') ? ['todo'] : [], 'ideas', ...secs.map(s => s.id)];
   if (!ids.includes(view)) view = 'all';
-  const live = all.filter(n => !n.done).sort(byPlace), todos = live.filter(n => n.kind === 'todo');
+  const live = all.filter(n => !n.done).sort(byPlace), todos = live.filter(n => n.kind === 'todo' || listed(n.sec));
   const tabs = [['all', 'All', live.length], ...ids.map(g => [g, nameOf(g), live.filter(n => home(n) === g).length])];
   if (!$('#secName')) {
     const x = $('#tabs').scrollLeft;
@@ -926,13 +926,14 @@ async function syncLists({ api, secs, off = new Set(), on = new Set(), first, id
     if (il && !off.has('ideas')) active.push(il);
   }
   for (const [i, l] of lists.entries()) {
-    if (l.id === il || off.has(l.id)) continue;
-    const title = l.title || 'Untitled', s = secs().find(s => s.gl === l.id);
+    if (l.id === il) continue;
+    const title = l.title || 'Untitled', s = secs().find(s => s.gl === l.id), twin = !s && secs().find(s => !s.gl && s.name.toLowerCase() === title.toLowerCase());
+    if (twin) off.delete(l.id); // from before its section was deleted and made again
+    if (off.has(l.id)) continue;
     if (s) {
       if (title !== s.gn) put(s, { name: title, gn: title });
       else if (s.name !== s.gn) { await call('PATCH', '/users/@me/lists/' + encodeURIComponent(l.id), { title: s.name }); const now = secs().find(x => x.id === s.id); if (now) put(now, { gn: s.name }) }
     } else {
-      const twin = secs().find(s => !s.gl && s.name.toLowerCase() === title.toLowerCase());
       if (twin) { put(twin, { name: title, gl: l.id, gn: title }); if (off.delete(twin.id)) { off.add(l.id); continue } }
       else if (on.has(l.id)) write(null, { t: 's', at: Date.now() + i, name: title, gl: l.id, gn: title });
       else continue;
@@ -1136,7 +1137,9 @@ async function syncG() {
   let wrote = false, again = 0; const removed = [];
   try {
     if (glist().id) toSections();
-    const g = store.get('gsync'), off = offSet(), on = onSet(), was = JSON.stringify([[...off], [...on]]), alive = () => turn === gturn;
+    // the saved ticks themselves, not a copy: the person may tick more while this waits for Google
+    const ticks = (get, save) => { const set = f => { const s = get(), hit = f(s); save(s); keepLocal(); wrote = true; return hit }; return { has: k => get().has(k), add: k => set(s => s.add(k)), delete: k => get().has(k) && set(s => s.delete(k)) } };
+    const g = store.get('gsync'), off = ticks(offSet, s => saveOff(s)), on = ticks(onSet, s => saveOff(offSet(), s)), alive = () => turn === gturn;
     const offOf = d => { const now = offSet(); return [store.get(d.sec)?.gl, d.sec, d.kind === 'idea' && !store.has(d.sec) && 'ideas'].find(k => k && now.has(k)) }; // read fresh, so a switch counts even halfway through a sync
     const ready = d => { if (!sample || !canSort(d) || Date.now() - d.at > 8000) return true; again = 3000; return false }; // give auto-sort a moment to decide what it is
     const { all: allLists, active, lists, ideas } = await syncLists({ api, off, on, first: !!g.first, alive,
@@ -1145,7 +1148,6 @@ async function syncG() {
       secs: allSections, write(id, d) { id ??= newId('s'); put(id, d); keepLocal(); wrote = true; return id } });
     gcount = active.length; gall = lists;
     if (ideas !== ideaList()) { put('gideas', ideas && { t: 'g', id: ideas }); keepLocal(); wrote = true }
-    if (JSON.stringify([[...off], [...on]]) !== was) { saveOff(off, on); keepLocal(); wrote = true }
     if (g.first) { const { first, ...now } = store.get('gsync'); put('gsync', now); keepLocal(); wrote = true }
     const mine = allSections().filter(s => active.includes(s.gl)), only = mine.length === 1 && !picking() && mine[0]; // with a single list there is nothing to choose
     if (only) for (const n of allNotes()) if (n.kind === 'todo' && !n.done && !store.has(n.sec) && ready(n) && !(n.id === openId || n.id === drag)) { put(n.id, { ...store.get(n.id), sec: only.id }); keepLocal(); wrote = true }
@@ -1166,7 +1168,7 @@ async function syncG() {
   if (removed.length) toast(`Removed ${removed.length} deleted in Google Tasks`, () => change(removed));
   gbusy = false; if (gagain) { gagain = false; queueG(500) } else if (again) queueG(again);
 }
-$('#gtBtn').onclick = () => { const P = $('#gt'); P.hidden = !P.hidden; $('#gtBtn').setAttribute('aria-pressed', !P.hidden); drawG(); if (!P.hidden && !['on', 'wait', 'mass', 'load'].includes(gt.step)) desk.permissions.state('full-access').then(s => s === 'granted' && openG(true)).catch(console.warn) };
+$('#gtBtn').onclick = () => { const P = $('#gt'); P.hidden = !P.hidden; $('#gtBtn').setAttribute('aria-pressed', !P.hidden); drawG(); if (P.hidden) queueSort(); if (!P.hidden && !['on', 'wait', 'mass', 'load'].includes(gt.step)) desk.permissions.state('full-access').then(s => s === 'granted' && openG(true)).catch(console.warn) };
 $('#gt').onclick = async e => {
   const a = e.target.closest('[data-g]')?.dataset.g; if (!a) return;
   if (a === 'connect') return openG(true);

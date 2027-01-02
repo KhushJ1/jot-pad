@@ -13,6 +13,7 @@ const google={
  editTask:async(t,{title,due,notes})=>{const x=await findT(t);await post('/tasks',{id:x.id,...(title!==undefined?{title}:{}),...(notes!==undefined?{notes}:{}),...(due!==undefined?{due:due?due+'T00:00:00.000Z':''}:{})})},
  complete:async t=>{await post('/tasks',{id:(await findT(t)).id,status:'completed',completed:new Date().toISOString()})},reopen:async t=>{await post('/tasks',{id:(await findT(t)).id,status:'needsAction',completed:''})},
  deleteTask:async t=>{await post('/tasks',{id:(await findT(t)).id,deleted:true})},moveTask:async(t,l)=>{await post('/tasks',{id:(await findT(t)).id,list:await lid(l)})},
+ slow:ms=>{const f=window.fetch;window.fetch=async(u,o)=>{if(u==='/in')await w(ms);return f(u,o)}},
  outage:async on=>{await post('/tasks',{mode:on?'busy':''})}};
 let mainId=null;const mainSec=()=>fakedocs.has(mainId)?mainId:null; // the section the tests call 'To do'
 const docs=()=>[...fakedocs].map(([id,d])=>({id,...d})),secId=n=>n==='To do'?mainSec()??'todo':n==='Ideas'?'ideas':need(docs().find(d=>d.t==='s'&&d.name===n),'no section "'+n+'"').id;

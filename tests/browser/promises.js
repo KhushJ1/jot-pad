@@ -32,6 +32,30 @@ const pause = async ms => {
 };
 
 export default [
+  ['lists ticked or unticked quickly, while Google answers slowly, all stay as they were set', async () => {
+    for (const n of ['Work', 'Home', 'Gym']) await google.addList(n);
+    await pad.connect('My Tasks', []);
+    google.slow(500);
+    for (const n of ['Work', 'Home', 'Gym']) { await pad.switchList(n, true); await pause(250); }
+    await pad.switchList('Gym', false);
+    await waitFor(() => pad.sections().includes('Home'), 'the Home section');
+    await settle();
+    const on = await pad.switches();
+    equal([on.Work, on.Home, on.Gym], [true, true, false]);
+    same(pad.sections(), ['Ideas', 'Work', 'Home'], 'tabs');
+  }],
+
+  ['in a Google list a note is always a to-do; it becomes an idea by moving it to Ideas', async () => {
+    await pad.connect();
+    await pad.write('Paint the shed', 'To do');
+    document.querySelector('#list .tx').click();
+    await pause(200);
+    ok(document.querySelector('.ed') && !document.querySelector('.ed [data-act=kind]'), 'the To-do and Idea buttons are shown');
+    await pad.setSection('Paint the shed', 'Ideas');
+    await settle();
+    same(await inGoogle(), ['Ideas | Paint the shed'], 'Google tasks');
+  }],
+
   ['by default only Ideas and lists made in Jot pad sync; the other Google lists wait, unticked', async () => {
     await google.addList('Work');
     await google.addTask('Work', 'Call the client');
