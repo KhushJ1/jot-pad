@@ -32,7 +32,67 @@ const pause = async ms => {
 };
 
 export default [
-  ['a busy morning on laptop and phone puts every to-do in the right place once and keeps ideas out of Google', async () => {
+  ['by default only Ideas and lists made in Jot pad sync; the other Google lists wait, unticked', async () => {
+    await google.addList('Work');
+    await google.addTask('Work', 'Call the client');
+    await google.addTask('My Tasks', 'Buy printer ink');
+    await pad.addSection('Garden');
+    await pad.write('Plant the tulips', 'Garden');
+    await pad.connect('My Tasks', []);
+    await pad.addSection('Books');
+    await settle();
+    same(await google.lists(), ['My Tasks', 'Work', 'Garden', 'Books'], 'Google lists');
+    same(await inGoogle('Garden'), ['Garden | Plant the tulips'], 'the new Google list');
+    same(pad.sections(), ['Ideas', 'Garden', 'Books'], 'tabs');
+    same(inPad().map(x => x.split(' | ')[1]), ['Plant the tulips'], 'Jot pad notes');
+    const on = await pad.switches();
+    ok(on.Ideas && on.Garden && on.Books && !on.Work && !on['My Tasks'], `ticks: ${show(on)}`);
+    await pad.switchList('Work', true);
+    await settle();
+    same(inPad(), ['Garden | Plant the tulips', 'Work | Call the client'], 'Jot pad notes after ticking Work');
+  }],
+
+  ['there is no To do tab once connected: to-dos sit in lists, under the lists’ own names, also after a rename', async () => {
+    ok(pad.sections().includes('To do'), 'To do is needed while not connected');
+    await pad.connect();
+    await pad.write('Buy milk');
+    await settle();
+    ok(pad.sections().includes('My Tasks') && !pad.sections().includes('To do'), `tabs: ${show(pad.sections())}`);
+    await google.renameList('My Tasks', 'Home');
+    await settle();
+    ok(pad.sections().includes('Home') && !pad.sections().includes('My Tasks'), `tabs: ${show(pad.sections())}`);
+    await pad.disconnect();
+    ok(pad.sections().includes('To do'), 'To do should be back after disconnecting');
+  }],
+
+  ['an idea jotted on the phone arrives as an idea, and finishing it there can be undone here', async () => {
+    await pad.connect();
+    await pad.write('What if we kept bees');
+    await settle();
+    await google.addTask('Ideas', 'A quilt from old shirts');
+    await google.complete('What if we kept bees');
+    await settle();
+    equal((await note('A quilt from old shirts')).section, 'Ideas');
+    ok((await note('What if we kept bees')).done, 'should be done here');
+    await pad.untick('What if we kept bees');
+    await settle();
+    ok(!(await task('What if we kept bees')).done, 'should be open in Google again');
+  }],
+
+  ['ideas can be switched off: they stay here and Google is left alone', async () => {
+    await pad.connect();
+    await pad.switchList('Ideas', false);
+    await pad.write('What if we kept bees');
+    await pad.write('Buy honey');
+    await settle();
+    same(await google.lists(), ['My Tasks'], 'Google lists');
+    same(inPad(), ['Ideas | What if we kept bees', 'To do | Buy honey'], 'Jot pad notes');
+    await pad.switchList('Ideas', true);
+    await settle();
+    same(await inGoogle(), ['Ideas | What if we kept bees', 'My Tasks | Buy honey'], 'Google tasks');
+  }],
+
+  ['a busy morning on laptop and phone puts every to-do in the right place once, with ideas in their own list', async () => {
     await google.addList('Work');
     await pad.connect();
     await pad.write('Buy oat milk');
@@ -41,7 +101,7 @@ export default [
     await google.addTask('My Tasks', 'Call the dentist');
     await google.addTask('Work', 'Book the meeting room');
     await settle();
-    same(await inGoogle(), ['My Tasks | Buy oat milk', 'My Tasks | Call the dentist', 'Work | Email the invoice to Priya', 'Work | Book the meeting room'], 'Google tasks');
+    same(await inGoogle(), ['My Tasks | Buy oat milk', 'My Tasks | Call the dentist', 'Work | Email the invoice to Priya', 'Work | Book the meeting room', 'Ideas | What if we painted the hallway green'], 'Google tasks');
     same(inPad(), ['To do | Buy oat milk', 'To do | Call the dentist', 'Ideas | What if we painted the hallway green', 'Work | Email the invoice to Priya', 'Work | Book the meeting room'], 'Jot pad notes');
   }],
 
@@ -199,15 +259,15 @@ export default [
     ok(a.done && a.due === '' && !b.done && b.due === '2027-02-20', `only the intended note should change: ${show([a, b])}`);
   }],
 
-  ['moving a to-do to Ideas removes its Google task, and moving it back creates just one again', async () => {
+  ['moving a to-do to Ideas moves its Google task there, and moving it back leaves just one', async () => {
     await pad.connect();
     await pad.write('Buy a tent');
     await pad.write('Buy rope');
     await pad.write('Call the campsite');
     await settle();
     await pad.setSection('Buy a tent', 'Ideas');
-    await gone('Buy a tent');
     await settle();
+    same(await inGoogle('Ideas'), ['Ideas | Buy a tent'], 'Google Ideas list');
     equal((await note('Buy a tent')).section, 'Ideas');
     await pad.setSection('Buy a tent', 'To do');
     await settle();
@@ -215,7 +275,7 @@ export default [
     same(inPad(), ['To do | Buy a tent', 'To do | Buy rope', 'To do | Call the campsite'], 'Jot pad notes');
   }],
 
-  ['idea wording typed in a Google list section is a task there, but an idea in your own section stays private', async () => {
+  ['idea wording typed in a Google list section is a task there, and a section of your own works the same', async () => {
     await google.addList('Garden');
     await pad.connect();
     await pad.addSection('Someday');
@@ -223,9 +283,9 @@ export default [
     await pad.write('What if we moved to the coast', 'Someday');
     await pad.write('Buy a suitcase', 'Someday');
     await settle();
-    same(await inGoogle(), ['Garden | What if we planted a pear tree', 'My Tasks | Buy a suitcase'], 'Google tasks');
+    same(await inGoogle(), ['Garden | What if we planted a pear tree', 'Someday | Buy a suitcase', 'Someday | What if we moved to the coast'], 'Google tasks');
     equal((await note('What if we planted a pear tree')).kind, 'todo');
-    equal((await note('What if we moved to the coast')).kind, 'idea');
+    equal((await note('What if we moved to the coast')).kind, 'todo');
     equal((await note('Buy a suitcase')).section, 'Someday');
   }],
 
@@ -341,34 +401,35 @@ export default [
     same(inPad(), names.map(t => `To do | ${t}`), 'Jot pad notes');
   }],
 
-  ['a first connect to a new main list joins same-named sections and does not double matching to-dos', async () => {
+  ['a first connect joins same-named sections and does not double matching to-dos', async () => {
     await google.addList('Work');
     await google.addTask('Work', 'Call the client');
     await google.addTask('My Tasks', 'Buy printer ink');
     await pad.addSection('Work');
     await pad.write('Call the client', 'Work');
     await pad.write('Buy coffee');
-    await pad.connect('New list: Jot pad');
+    await pad.connect();
     await settle();
-    same(await inGoogle(), ['Work | Call the client', 'My Tasks | Buy printer ink', 'Jot pad | Buy coffee'], 'Google tasks');
-    same(inPad(), ['Work | Call the client', 'My Tasks | Buy printer ink', 'To do | Buy coffee'], 'Jot pad notes');
+    same(await inGoogle(), ['Work | Call the client', 'My Tasks | Buy printer ink', 'My Tasks | Buy coffee'], 'Google tasks');
+    same(inPad(), ['Work | Call the client', 'To do | Buy printer ink', 'To do | Buy coffee'], 'Jot pad notes');
     equal(pad.sections().filter(s => s === 'Work').length, 1);
   }],
 
-  ['deleting a section moves its to-dos to the main list and the section does not return', async () => {
+  ['hiding a list puts it and its to-dos out of sight, deletes nothing in Google, and Undo brings it back', async () => {
     await google.addList('Club');
     await google.addTask('Club', 'Book the hall');
     await pad.connect();
     await pad.write('Buy trophies', 'Club');
     await settle();
-    await pad.deleteSection('Club');
-    await settle();
+    await pad.hideSection('Club');
     await google.addTask('Club', 'Call the referee');
     await settle();
-    ok(!pad.sections().includes('Club'), `deleted section came back: ${show(pad.sections())}`);
-    ok((await google.lists()).includes('Club'), `the Google list should be kept: ${show(await google.lists())}`);
-    same(inPad().filter(s => !s.endsWith('Call the referee')), ['To do | Book the hall', 'To do | Buy trophies'], 'Jot pad notes');
-    same((await inGoogle()).filter(s => !s.endsWith('Call the referee')), ['My Tasks | Book the hall', 'My Tasks | Buy trophies'], 'Google tasks');
+    ok(!pad.sections().includes('Club'), `still shown: ${show(pad.sections())}`);
+    same(inPad(), [], 'Jot pad notes');
+    same(await inGoogle(), ['Club | Book the hall', 'Club | Buy trophies', 'Club | Call the referee'], 'Google tasks');
+    await pad.undo();
+    await settle();
+    same(inPad(), ['Club | Book the hall', 'Club | Buy trophies', 'Club | Call the referee'], 'Jot pad notes after Undo');
   }],
 
   ['deleting a list on the phone keeps its to-dos in Jot pad, once each, and other syncing carries on', async () => {
